@@ -1,0 +1,50 @@
+@startuml
+
+[*] --> Contract : The trigger is the Monaparty message typed "contract".
+state Contract {
+  [*] --> Received
+
+  state Received
+  Received: entity / Checks if the XMP balance is enough
+  Received: entity / Checks if the message is acceptable
+  Received: exit / Collects XMP as the regstration fee
+
+  state Enabled {
+    [*] --> Enabled_true : default
+    state Enabled_true
+    state Enabled_false
+    Enabled_true --> Enabled_false : [Locked == false\n&& target == false]
+    Enabled_false --> Enabled_true : [Locked == false\n&& target == true]
+  }
+  Received --> Enabled : [StateChange.setEnabled()].
+  Enabled --> [*]: State changed.
+
+  state Locked {
+    [*] --> Locked_false :default
+    state Locked_false
+    state Locked_true
+    Locked_false --> Locked_true : [target == true]
+  }
+  Received --> Locked : [StateChange.setLocked()]
+  Locked --> [*]: State changed.
+
+  state Invalid {
+    [*] --> Invalid_true : default
+    state Invalid_true
+    Invalid_true : entiry / Set the message invalid
+  }
+  Received --> Invalid : message checks failed.
+  Invalid --> [*] : Invalidated.
+
+  state Deployed
+  Deployed: entity / Stores the contract.
+  Received --> Deployed : [Deploy()]
+  Deployed --> [*]
+  
+  state Cloned
+  Cloned: entity / Stores the clonse of the contract.
+  Received --> Cloned : [Clone()]
+  Cloned --> [*]
+}
+
+@enduml

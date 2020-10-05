@@ -1,3 +1,3 @@
 Welcome to the monaparty.github.io wiki!
 
-[[MonapartyAutomation]]
+[[MonapartyAutomation/Overview]]

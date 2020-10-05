@@ -1,0 +1,29 @@
+@startuml
+
+state Contract {
+  [*] --> fire: Related message comes\n[Enabled == true]
+  state fire
+  fire: entity / Checks XMP balance.
+  fire: exit / Collects XMP balance.
+  state validation
+  validation: entity / Builds the initial stack.
+  validation: eval / Runs the script.
+  state reservation
+  reservation: entity / Pushes the message to the queue.
+  state execution
+  execution: entity / Applies messages in the queue
+  fire --> validation
+  fire --> [*] : failed
+  validation --> reservation : valid
+  validation --> [*] : failed
+  reservation --> execution : next block
+  execution --> [*]
+  note bottom of execution
+  Automation engine will just apply
+  queued messages.
+  Not that each message may be rejected
+  by message handlers.
+  end note
+}
+
+@enduml
