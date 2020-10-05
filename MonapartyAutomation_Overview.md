@@ -195,7 +195,7 @@ locked フラグはデフォルトでは false である。true にした locked
 
 送信元アドレスは、すべてモナコインのアドレスとして有効な文字列となる。
 
-> 詳しい読者への補足: Monaparty Workflow では、EOA とコントラクトアドレスの区別はありません。
+> 詳しい読者への補足: Monaparty Automation では、EOA とコントラクトアドレスの区別はありません。
 
 #### 発火
 
@@ -211,7 +211,7 @@ locked フラグはデフォルトでは false である。true にした locked
 
 ##### タイマー発火
 
-contruct は、Couterparty-server が処理している Monacoin チェーンのブロック番号の下一桁と origin number の下一桁が一致したときに発火する。
+オートメーションは、Couterparty-server が処理している Monacoin チェーンのブロック番号の下一桁と origin number の下一桁が一致したときに発火する。
 つまり平均 900 秒 (== 90 * 10) ごとの発火となる。
 
 発火すべき automation が複数あるとき、発火は、その automation の TxIndex が小さいものから順に行われる。
@@ -297,5 +297,3 @@ OP_RETURN から始まる例のアレ、の、OP_RETURN を省いたヤツ。scr
 このプランは Monascript と直接の関係は無い。けれども、BitcoinCash Script を採用しているので、無関係でもない。
 
 オートメーションが発行したメッセージの TxID をどうするかはちょっと悩みどころ。保留。
-
-作れたとして 2021 年の春とかかなぁ…でもその頃、無職業者 Bot も、その中の人も、忙しくなりそうなのよね…。
