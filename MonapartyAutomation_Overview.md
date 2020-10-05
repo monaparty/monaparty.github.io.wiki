@@ -75,7 +75,7 @@ OP_RETURN から始まる例のアレ、の、OP_RETURN を省いたヤツ。scr
 内部状態により処理内容が変化するが、いかなる内部状態の組み合わせであっても、ループとなる遷移はない。
 いわゆるワンショット・イベントドリブンである。
 
-![コントラクト・オブジェクトのライフサイクル](StateOfContract.svg)
+![コントラクト・オブジェクトのライフサイクル](MonapartyAutomation/StateOfContract.svg)
 
 ### イベントトリガ
 
@@ -162,8 +162,9 @@ locked フラグはデフォルトでは false である。true にした locked
 #### ワークフローのライフサイクル
 
 contract のワークフローは「発火→検証→予約→執行」というライフサイクルを経る。
+contract のワークフローにもループの発生は可能性は無い。
 
-![WorkflowLifecycle](WorkflowLifeCycle.svg)
+![WorkflowLifecycle](MonapartyAutomation/WorkflowLifeCycle.svg)
 
 発火と検証では、成功/失敗があり、失敗した場合には次の段階に進まない。
 予約はメッセージのキューイングのみであり、実行環境の物理制約によるものを除き、失敗のしようがない。
@@ -214,6 +215,9 @@ send など Monaparty メッセージに対して発火する。
 発火ごとに contract 内にある script の検証が行われる。
 
 script の実行後のスタック・トップが OP_1 (true) になったとき、検証結果は正しく、契約は成立したと見做される。要するにビットコインと同じルール。
+
+script の言語仕様には条件分岐は存在するが、ジャンプやループは含まれていない。
+必ず有限時間以内に検証が終了することが、言語仕様のレベルで保証される。
 
 #### 予約
 
