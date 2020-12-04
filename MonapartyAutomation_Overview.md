@@ -74,6 +74,7 @@ message         | no       | (empty)
 tx_index        | yes      | set by the runtime
 tx_hash         | yes      | set by the runtime
 block_index     | yes      | set by the runtime
+message_index   | yes      | set by the runtime
 start_block     | yes      | 0 or specified by the message
 end_block       | yes      | 0 or specified by the message
 period          | yes      | 0 or specified by the message
@@ -266,7 +267,7 @@ Monacoin のブロック高が下記条件を満たしたとき、発火が起�
 contruct を含む automation の生成時に設定された、start_block, cycle, end_block に対し
 ブロック高 `block` が `start_block + cycle * n` でありかつ `start_block <= block < end_block` を満たす。
 
-発火すべき automation が複数あるとき、発火は、その automation の block_index が小さいものから順に行われる。
+発火すべき automation が複数あるとき、発火は、その automation の message_index が小さいものから順に行われる。
 
 ##### メッセージ発火
 
