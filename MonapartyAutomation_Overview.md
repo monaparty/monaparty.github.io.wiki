@@ -35,36 +35,84 @@
 
 # 仕様概要
 
-## オートメーション
+## automation
 
-Monaparty メッセージなどを契機として副次的に行われる処理、またはその処理単位を、オートメーションと呼ぶ。
-オートメーションには後述するライフサイクルがあり、一連の処理結果として自動的な契約の検査及び執行(いわゆるスマートコントラクトに相当)を行うこともできる。
-しかしながら、実際の契約履行は、Monaparty の組み込みコントラクトが行うため、オートメーションという別の用語を当てている。
+Monaparty message などを契機として副次的に行われる処理、またはその処理単位を、 automation と呼ぶ。
+automation には後述するライフサイクルがあり、一連の処理結果として自動的な契約の検査及び執行(いわゆるスマートコントラクトに相当)を行うこともできる。
+しかしながら、実際の契約履行は、Monaparty の組み込みコントラクトが行うため、automation という別の用語を当てている。
 
 ## automation メッセージの新規追加
 
-新しい Monaparty メッセージとして automation を追加する。
-オートメーション・オブジェクトの生成・クローン・内部状態変化は、automation メッセージを通じて行われる。
+本仕様は、新しい Monaparty message として `automation` を追加する。
+valid な automation message により、Monaparty runtime は automation object を生成する。
 
-## オートメーション・オブジェクト
+## trigger メッセージの利用
 
-オートメーション・オブジェクトは、名が表すとおり、オートメーションの処理に必要な情報が含まれているオブジェクトである。
-状態管理を行うためのアクセサ、メッセージを受け取るパブリック・イベントハンドラ、ライフサイクル管理をプライベート・メソッドとして内包している。
+アプリケーション開発者またはアプリケーション自身が　automation object の内部状態を変更する際に、別途仕様化される trigger message を利用できる。
 
-### データ構成
+## automation object
 
-各オートメーション・オブジェクトは、外部から変更可能な内部状態 locked および enabled を持つ。
+automation object は、名が表すとおり、オートメーションの処理に必要な情報が含まれているオブジェクトである。
 
-登録時の TxIndex と BlockNumber を含む。
-これらは検証を行うスクリプト言語内から参照可能で、オートメーションの有効期限を設定する用途で役に立つ。
+### automation object の識別
 
-検証を行うスクリプト言語のコード、検証成功後にデフォルトで送出するメッセージを含む。
-これらのデータについては、オートメーション・オブジェクトによる自己書換は可能であるが、外部からの直接的な変更は不可能である。
+各 automation object は、その作成契機となった Monaparty message を含む Monacoin transaction の tx_hash により識別される。
 
-スクリプト言語による検証に先立ち、初期データ(初期状態としてデータ・スタックに与えるデータ)を、オートメーション・オブジェクトは保持する。
-初期データはオートメーション・オブジェクトの生成時、または生成されたオートメーション・オブジェクトのクローン時に設定できる。
-生成またはクローンが完了したオートメーション・オブジェクトに含まれる初期スタックの内容は、変更できない。
+### automation object に含まれる情報
 
+automation object に含まれるパラメータは下表のとおりになる。
+
+parameter       |immutable?| default value
+----------------|----------|--------------------
+owner           | yes      | the sender of "automation" or "trigger (clone)" massage
+public_clonable | yes      | false
+enabled         | no       | false
+locked          | no       | false
+prestack        | no       | (empty)
+contract        | no       | (empty)
+message         | no       | (empty)
+tx_index        | yes      | set by the runtime
+tx_hash         | yes      | set by the runtime
+block_index     | yes      | set by the runtime
+start_block     | yes      | 0 or specified by the message
+end_block       | yes      | 0 or specified by the message
+period          | yes      | 0 or specified by the message
+
+#### automation.owner
+
+この automation object の所有者アドレス。
+trigger message のバリデーション時、また contract 評価後に送出されるメッセージの送信元アドレスとして使用される。
+
+#### automation.public_clonable
+
+owner 以外のアドレスからの clone を許可する場合 true を設定する。
+
+#### automation.locked
+
+true の場合、発火要求以外のすべての trigger message を invalid とする。
+結果として、一度 `locked == true` になった automation object は `locked == false` に戻せない。
+
+#### automation.prestack
+
+contract 評価前のスタックの状態を保持する。
+
+#### automation.contract
+
+contract で評価される Monaparty Script を保持する。
+
+#### automation.message
+
+contract が valid だったとき、デフォルトで実行キューに push される Monaparty message。
+
+#### automation.tx_index, automation.block_index
+
+この automation object が生成された時点でのチェーンの状態。contract から参照可能。
+
+#### automation.tx_hash
+
+automation object 生成の契機となったメッセージを含むトランザクションの tx_hash。
+automaiton message または trigger message に紐づく。
+automation object を一意に識別するものであり trigger message の target_hash として用いられる。
 
 ## オートメーション・オブジェクトの内部状態とライフサイクル
 
@@ -74,52 +122,83 @@ Monaparty メッセージなどを契機として副次的に行われる処理�
 
 ![オートメーション・オブジェクトのライフサイクル](MonapartyAutomation/StateOfContract.svg)
 
-### イベントトリガ
+### create
 
-ライフサイクルの発端となるイベントトリガは次の2種類である。ともに Monaparty メッセージ "automation" が契機となる。
+ライフサイクルの発端は Monaparty message  "automation" である。
 
-* 秘密鍵の持ち主が、automation メッセージを含むトランザクションをモナコインチェーンに send する。
-* 既に存在するオートメーション・オブジェクトが、automation メッセージを send する。
-
-### Received
-
-Counterparty-server は automation メッセージを受け取った際に、下記の制約条件を満たすかどうかチェックする。
+Monaparty runtime は automation メッセージを受け取った際に、下記の制約条件を満たすかどうかチェックする。
 
 * 登録手数料よりも多くの XMP 残高があるか。
-* 対応しているバージョンであるか。
-* script 長が制限を超えていないか。
+* パラメータに不備がないか
 
-これら制約条件を満たさない場合、Counterparty-server は、トランザクションの DB に invalid のフラグを立て、実行予定のオートメーションには含めない。
-同時に登録手数料となる XMP を回収する。
+これら制約条件を満たさない場合、Counterparty-server は、トランザクションの DB に invalid のフラグを立て、automation object を生成しない。
 
-### Deployed
+automation object の生成時には登録手数料となる XMP を回収する。
+create 時の automation object の内部状態は下記のようになる。
 
-Counterparty-server は、valid であるオートメーションに enabled のフラグを立て、オートメーションの実行に備える。
-DB には、実行予定の script や message の他に、このトランザクションを含む Monacoin チェーンのブロック番号(origin number)や TxIndex などが記録される。
 
-### オートメーションの中断・再開・破棄・ロック
+### automation の update ・中断・再開・破棄・ロック
 
-状態変化メッセージを含むトランザクションの送信にによって、オートメーション・オブジェクトの状態を更新できる。
-状態変化メッセージは、Monaparty アドレスの保有者、または保有者がデプロイしたオートメーション・オブジェクトから発行できる。
+valid な trigger メッセージによって automation object の状態を更新できる。
 
-対象となるオートメーション・オブジェクトの Tx Index は、minor version に続く 64 ビットの正整数で与える。
+trigger メッセージのうち、下記に該当するものは例外なく invalid となる。
 
-デプロイを試みた際に invalid フラグの立ったオートメーションには、対応するオートメーション・オブジェクトが生成されない。
-よって、状態変化メッセージは常に失敗する。
+* trigger メッセージに含まれる target_hash で識別される automation object が存在しない。
+* 指定した automation object の owner address と trigger message の sender address が一致しない。
 
-中断(破棄)時には、XMP 手数料は徴収しない。
-再開時には、新規デプロイ時ほどではないにしても、XMP 手数料を徴収する。
+注: デプロイ時に invalid フラグの立った automation メッセージには、対応する automation object が生成されない。
+よって、そのメッセージが持つ tx_hash を target_hash として指定した trigger message は常に失敗する。
+
+#### update
+
+trigger メッセージにより automation object パラメータを更新できる。
+
+下記列挙する条件を満たす場合、は、上掲の表における `immutable? == no` であるものに限定される。
+ただし、`locked == true` が設定された automation object に対する update 要求は、Monaparty runtime が invalid とする。
+update 時には手数料として XMP を徴収する。
+
+#### enable/disable
+
+Monaparty runtime は、`enabled == false` である automation object を、コントラクトの発火対象から除外する。
+automation object を enable/disable にするための trigger message に対し、XMP 手数料は徴収されない。
+
+#### lock
+
+
+#### dispose
 
 恒久的にオートメーションを破棄したければ、enabled フラグを false にし、続けて lock フラグを true すればよい。
 
-上記の方法によりオートメーション・オブジェクトは破棄できるが、オートメーション・オブジェクトを削除する手段は提供されない。
+上記の方法により automation object は破棄できるが、automation object を削除する手段は提供されない。
 後日の検証可能性を確保するためである。
 
-破棄されたオートメーション・オブジェクトもクローンによりサルベージすることができる。
-ただしクローンの元と先とで BlockNumber や TxIndex は変わることに、留意が必要である。
+破棄された automation object もクローンによりサルベージすることができる。
+ただしクローンの元と先とで tx_hash は変わることに、留意が必要である。
 
-#### メッセージパケット概要
+#### clone
 
+既にデプロイされたオートメーション・オブジェクトの clone を作成できる。
+clone は、元となる automation object を識別する tx_hash を target_hash とする、trigger message が契機になる。
+
+`public_clonable == true` である automation object への trigger message は、任意の送信者アドレスに対し valid となる。
+`public_clonable == false` である automation object への trigger message は、automation object の owner とメッセージの送信者が一致しない場合 invalid となる。
+
+clone 時には、automation object の prestack を、trigger message に含まれるものでアトミックに上書きできる。
+初期データにより生成されるスタックの初期状態が異なるため、clone で生成された automation object は、元となる automation object と異なる挙動を起こし得る。
+clone 先の automation object が保持する public_clonable, enabled および locked の値を trigger message を介してアトミックに変更できる。
+
+
+##### clone により生成された automation object の owner
+
+clone の契機となる trigger メッセージの送信者は、生成された automation object の owner となる。
+
+##### clone により生成された automation object の識別
+
+ clone により生成された automation object は、clone の契機となった trigger message の tx_hash により識別される。
+
+### trigger message パケット概要
+
+(T.B.D)
 Major version が 0 となる automation メッセージを、状態変化メッセージと呼ぶ。
 
 minor version が 1 のとき、対象となるオートメーション・オブジェクトの enabled フラグは true、0 のときは false となる。
@@ -129,44 +208,20 @@ minor version が 2 のとき、対象となるオートメーション・オブ
 locked フラグはデフォルトでは false である。true にした locked フラグを false にする手段は提供されない。
 
 
-### クローン(複製)
+### automation object の譲渡
 
-既にデプロイされたオートメーション・オブジェクトの、クローン(複製)を作成できる。
-クローン作成は、サブタイプ "clone" を持つ automation メッセージが契機になる。
-クローン指示メッセージは、Monaparty アドレスの保有者、または保有者がデプロイしたオートメーション・オブジェクトから発行できる。
+生成された automation object の owner は immutable である。つまりオートメーション・オブジェクトは他のアドレスに譲渡できない。自らは秘密鍵を持たないアドレスへ譲渡できたとすると、不正送金など悪意ある利用が可能となるリスクがある。
 
-クローン元とクローン先のオートメーション・オブジェクトとで、含まれる検証スクリプトの内容は同じである。
-しかし、クローン時には、オートメーションが発火した際の初期データを、新たに指定できる。
+類似のリスクがある "clone" については、下記の理由で機能として提供される。
 
-初期データにより生成されるスタックの初期状態が異なるため、クローンされたオートメーション・オブジェクトとクローン元のオートメーション・オブジェクトとは異なる挙動を起こし得る。
+* pull 型の行為であり事前の十分なチェックの上で使用するという防御ができる。
+* 初学者向け雛形の提供、factory パターンを用いたアプリケーション、など、利便性のあるユースケースが見えている。
 
-クローン元のオートメーション・オブジェクトがロック状態の場合、クローン先の初期データの入れ替え後にロックされる。
-クローン時の初期データの入れ替えはアトミックであり、秘密鍵保持者やオートメーションはその処理に介入できない。
-
-クローン元のオートメーション・オブジェクトの状態に関わらず、クローン先のオートメーションオブジェクトのデフォルト状態は enabled となる。
-クローン元の状態を disabled にしておくことで、クラス - インスタンスの関係をエミュレートできる。
-
-自己が秘密鍵を所有していないアドレスのオートメーションも、クローンできる。
-その場合、クローン先のオートメーション発火時の送信元アドレスは、クローンを実行したアドレスとなる。
-
-#### メッセージパケット概要
-
-クローン作成の automation メッセージには、Major version として 255 が設定される。
-
-### オートメーション・オブジェクトの譲渡
-
-オートメーション・オブジェクトは譲渡できない。これは下記列挙するような悪意のある利用が想定されるためである。
-
-* 不正送金をするオートメーションを、所有権の無いアドレスへ譲渡するという略取攻撃。
-* 非合法な内容を含むスパムを broadcast メッセージで送り続けるオートメーションを送りつける、迷惑行為。
-
-類似のリスクがあるクローンについては、pull 型の行為であり事前の十分なチェックの上で使用するという防御ができるため、機能として追加されている。
-
-### オートメーションの実行
+### automation の実行
 
 #### ライフサイクル
 
-オートメーションは「発火→検証→予約→執行」というライフサイクルを経る。
+automation は「発火→検証→予約→執行」というライフサイクルを経る。
 オートメーションのライフサイクルにもループの発生は可能性は無い。
 
 ![AutomationLifecycle](MonapartyAutomation/WorkflowLifeCycle.svg)
@@ -178,20 +233,19 @@ locked フラグはデフォルトでは false である。true にした locked
 一連のライフサイクルにおいて、オートメーションのワークフローに非決定性の情報が与えられる機会はない。
 事実上 finalize されたと見なせるブロックチェーンを reparse した場合には、必ず一意の結果が得られる。
 
-#### 送信元アドレス
+#### sender address
 
-ワークフローの実施に先立ち、「送信元アドレス」が設定される。
-ワークフローが予約まで進んだ場合には、メッセージの送信元として送信元アドレス設定される。
+ワークフローの実施に先立ち、「sender address」が設定される。
+ワークフローが予約まで進んだ場合、Monaparty runtime は、 sender address とメッセージを queue に積む。
 
-発火の原因により、送信元アドレスは下記の 3 通りの設定が有り得る。
+発火の原因により、送信元アドレスは下記の 2 通りの設定が有り得る。
 
-* モナコインのトランザクションに含まれるメッセージだったとき、送信元アドレスは、そのトランザクションの送信者アドレス。
-* クローンではない オートメーション・オブジェクトからメッセージだったとき、オートメーション・オブジェクトをデプロイしたトランザクションの送信者アドレス。
-* クローンの オートメーション・オブジェクトからのメッセージだったとき、オートメーション・オブジェクトをクローンしたトランザクションの送信者アドレス。
+* モナコインのトランザクションに含まれる trigger message だったとき、送信元アドレスは、そのトランザクションの sender address。
+* automation object からの trigger message だったとき、automation object の owner アドレス。
 
 送信元アドレスは、すべてモナコインのアドレスとして有効な文字列となる。
 
-> 詳しい読者への補足: Monaparty Workflow では、EOA とコントラクトアドレスの区別はありません。
+> 詳しい読者への補足: Monaparty automation では、EOA とコントラクトアドレスの区別はありません。
 
 #### 発火
 
@@ -202,15 +256,17 @@ locked フラグはデフォルトでは false である。true にした locked
 * enabled であること。
 * 送信元アドレスに、オートメーションの実行手数料を払えるだけの XMP 残高があること。
 
-加えて下記する条件が満たされるとき、発火が起きる。
+発火には「タイマー発火」「メッセージ発火」の2種類がある。
 発火に際して、手数料となる XMP が回収される。この XMP は主にスパム避けの目的であり、発行手数料よりは少額となる。
 
 ##### タイマー発火
 
-contruct は、Couterparty-server が処理している Monacoin チェーンのブロック番号の下一桁と origin number の下一桁が一致したときに発火する。
-つまり平均 900 秒 (== 90 * 10) ごとの発火となる。
+Monacoin のブロック高が下記条件を満たしたとき、発火が起こる。
 
-発火すべき automation が複数あるとき、発火は、その automation の TxIndex が小さいものから順に行われる。
+contruct を含む automation の生成時に設定された、start_block, cycle, end_block に対し
+ブロック高 `block` が `start_block + cycle * n` でありかつ `start_block <= block < end_block` を満たす。
+
+発火すべき automation が複数あるとき、発火は、その automation の block_index が小さいものから順に行われる。
 
 ##### メッセージ発火
 
